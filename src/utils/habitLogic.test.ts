@@ -11,6 +11,7 @@ import {
   getTodayDayNumber,
   getTodayLocalISO,
   isDayAllFourDone,
+  resetProgressForNewStartDate,
   sanitizeParsedState,
   updateDayRecord
 } from './habitLogic';
@@ -129,3 +130,39 @@ test('sanitizeParsedState safely validates untrusted JSON backup payloads', () =
   assert.equal(restored.days[9999], undefined);
   assert.equal(restored.theme, 'light');
 });
+
+test('resetProgressForNewStartDate resets all Gold Days, marks, notes, milestones, and shields on a new start date', () => {
+  let state = createDefaultState();
+  state = updateDayRecord(state, 1, [true, true, true, true], 'Old Gold Day', 'unstoppable', 60);
+  state = updateDayRecord(state, 2, [true, false, true, false], 'Old partial');
+  state = {
+    ...state,
+    taskNames: ['Run', 'Code', 'Read', 'Connect'],
+    celebratedMilestones: [7],
+    streakFreezesUsed: [2]
+  };
+
+  // Same date or invalid date does NOT wipe progress
+  assert.equal(resetProgressForNewStartDate(state, state.startDate), state);
+  assert.equal(resetProgressForNewStartDate(state, 'not-a-date'), state);
+
+  // New date refreshes all progress to zero while keeping user preferences & task names
+  const fresh = resetProgressForNewStartDate(state, '2026-12-24');
+  assert.equal(fresh.startDate, '2026-12-24');
+  assert.equal(fresh.userChangedStartDate, true);
+  assert.deepEqual(fresh.days, {});
+  assert.deepEqual(fresh.celebratedMilestones, []);
+  assert.deepEqual(fresh.streakFreezesUsed, []);
+  assert.deepEqual(fresh.taskNames, ['Run', 'Code', 'Read', 'Connect']);
+
+  const summary = computeSummaryStats(fresh, '2026-12-24');
+  assert.equal(summary.todayDayNum, 1);
+  assert.equal(summary.goldDaysCount, 0);
+  assert.equal(summary.partialDaysCount, 0);
+  assert.equal(summary.totalTasksCompleted, 0);
+  assert.equal(summary.currentStreak, 0);
+  assert.equal(summary.longestStreak, 0);
+  assert.equal(summary.notesCount, 0);
+  assert.equal(summary.totalFocusMinutes, 0);
+});
+

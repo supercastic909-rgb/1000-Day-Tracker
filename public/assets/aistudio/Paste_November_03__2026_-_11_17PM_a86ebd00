@@ -2082,12 +2082,17 @@
         // Start Date Picker
         document.getElementById('start-date-input').addEventListener('change', (e) => {
           const val = e.target.value;
-          if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(val) && val !== state.startDate) {
             state.startDate = val;
             state.userChangedStartDate = true;
-            saveState();
+            state.days = {};
+            state.celebratedMilestones = [];
+            activeNoteDay = null;
+            closeUndoPrompt();
+            saveState('Fresh start — all days reset to 0');
             renderAll();
             scrollToTodayBox(true);
+            showGentleHint('Fresh start set! All Gold Days and marked days reset to 0.', false);
           }
         });
 

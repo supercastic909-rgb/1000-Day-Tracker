@@ -11,14 +11,17 @@ import {
   computeSummaryStats,
   getDayRecord,
   getTimeUntilNextDayRollover,
+  getTodayDayNumber,
   getTodayLocalISO,
   MILESTONES,
+  resetProgressForNewStartDate,
   sanitizeParsedState,
   TASK_THEMES,
   TOTAL_DAYS,
   updateDayRecord
 } from './utils/habitLogic';
 import {
+  copyStandaloneSingleFileHtml,
   downloadDesktopWindowLauncher,
   downloadStandaloneHtmlSnapshot,
   loadFromIndexedDB,
@@ -381,13 +384,19 @@ export default function App() {
         onOpenDesktopModal={() => setIsDesktopModalOpen(true)}
         onViewModeChange={setViewMode}
         onStartDateChange={newDate => {
-          if (/^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
-            const nextState: HabitState = {
-              ...state,
-              startDate: newDate,
-              userChangedStartDate: true
-            };
-            commitState(nextState, 'Updated Day 1 date');
+          if (/^\d{4}-\d{2}-\d{2}$/.test(newDate) && newDate !== state.startDate) {
+            const nextState = resetProgressForNewStartDate(state, newDate);
+            const newTodayDay = Math.max(
+              1,
+              Math.min(TOTAL_DAYS, getTodayDayNumber(newDate, todayISO))
+            );
+            setPendingUndo(null);
+            setActiveNoteDay(null);
+            setActiveMilestone(null);
+            setLastPoppedDay(null);
+            setCurrentBlockIndex(Math.floor((newTodayDay - 1) / BLOCK_SIZE));
+            commitState(nextState, 'Fresh start — all days reset to 0');
+            showHint('Fresh start set! All Gold Days and marked days reset to 0.');
           }
         }}
         onJumpToday={() => scrollToDayBox(stats.todayDayNum, true)}
@@ -615,6 +624,13 @@ export default function App() {
           downloadStandaloneHtmlSnapshot(state).then(() => {
             showHint('💻 Downloaded 1000-Day-Habit-Tracker-Desktop.html! Double-click it to open.');
           });
+        }}
+        onCopySingleCode={async () => {
+          const ok = await copyStandaloneSingleFileHtml(state);
+          if (ok) {
+            showHint('Copied full single-file HTML code to clipboard!');
+          }
+          return ok;
         }}
         onDownloadLauncher={platform => {
           downloadDesktopWindowLauncher(state, platform);

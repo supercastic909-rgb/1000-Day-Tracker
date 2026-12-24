@@ -508,3 +508,21 @@ export function computeSummaryStats(state: HabitState, todayISO?: string): Habit
     totalFocusMinutes
   };
 }
+
+export function resetProgressForNewStartDate(
+  state: HabitState,
+  newStartDate: string
+): HabitState {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(newStartDate) || newStartDate === state.startDate) {
+    return state;
+  }
+  return {
+    ...state,
+    startDate: newStartDate,
+    userChangedStartDate: true,
+    days: {},
+    celebratedMilestones: [],
+    streakFreezesUsed: []
+  };
+}
+

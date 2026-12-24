@@ -135,32 +135,135 @@ export function persistStateEverywhere(state: HabitState): void {
   } catch {}
 }
 
+function serializeStateForHtml(state: HabitState): string {
+  return JSON.stringify(state).replace(/<\//g, '<\\/');
+}
+
+async function inlineLiveAssetsIntoSingleHtml(safeSerialized: string): Promise<string | null> {
+  try {
+    const clone = document.documentElement.cloneNode(true) as HTMLElement;
+    clone.setAttribute('data-singlefile', 'true');
+
+    // Remove PWA manifest, service worker registration, and host-injected scripts
+    clone.querySelectorAll('link[rel="manifest"]').forEach(el => el.remove());
+    clone.querySelectorAll('script#vite-plugin-pwa\\:register-sw').forEach(el => el.remove());
+    clone.querySelectorAll('script[src^="/.netlify/"]').forEach(el => el.remove());
+
+    // Inline SVG icon as base64 data URI if available
+    try {
+      const iconRes = await fetch('/icon.svg', { cache: 'no-store' });
+      if (iconRes.ok) {
+        const svgText = await iconRes.text();
+        if (svgText.includes('<svg')) {
+          const b64 = btoa(unescape(encodeURIComponent(svgText)));
+          const dataUri = `data:image/svg+xml;base64,${b64}`;
+          clone.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(el => {
+            el.setAttribute('href', dataUri);
+          });
+        }
+      }
+    } catch {}
+
+    // Inline same-origin stylesheets
+    const cssLinks = Array.from(clone.querySelectorAll('link[rel="stylesheet"][href]'));
+    for (const link of cssLinks) {
+      const href = link.getAttribute('href') || '';
+      if (!href || href.startsWith('http://') || href.startsWith('https://')) {
+        if (!href.startsWith(window.location.origin)) continue;
+      }
+      const cssRes = await fetch(href, { cache: 'no-store' });
+      if (!cssRes.ok) return null;
+      const cssText = (await cssRes.text()).replace(/<\/style/gi, '<\\/style');
+      const styleEl = document.createElement('style');
+      styleEl.textContent = cssText;
+      link.replaceWith(styleEl);
+    }
+
+    // Inline same-origin module scripts at end of body
+    const bodyEl = clone.querySelector('body');
+    const moduleScripts = Array.from(clone.querySelectorAll('script[type="module"][src]'));
+    if (moduleScripts.length === 0 || !bodyEl) return null;
+    for (const script of moduleScripts) {
+      const src = script.getAttribute('src') || '';
+      if (!src || src.startsWith('http://') || src.startsWith('https://')) {
+        if (!src.startsWith(window.location.origin)) continue;
+      }
+      const jsRes = await fetch(src, { cache: 'no-store' });
+      if (!jsRes.ok) return null;
+      const jsText = (await jsRes.text()).replace(/<\/script/gi, '<\\/script');
+      script.remove();
+      const inlineScript = document.createElement('script');
+      inlineScript.setAttribute('type', 'module');
+      inlineScript.textContent = jsText;
+      bodyEl.appendChild(inlineScript);
+    }
+
+    const rootEl = clone.querySelector('#root');
+    if (rootEl) rootEl.innerHTML = '';
+    const stateEl = clone.querySelector('#embedded-app-state');
+    if (stateEl) stateEl.textContent = safeSerialized;
+
+    const output = '<!doctype html>\n' + clone.outerHTML;
+    return output.replace(/<!--\s*This site is hosted on Netlify[\s\S]*?-->\s*/gi, '');
+  } catch {
+    return null;
+  }
+}
+
+export async function buildStandaloneSingleFileHtml(state: HabitState): Promise<string> {
+  persistStateEverywhere(state);
+  const safeSerialized = serializeStateForHtml(state);
+
+  const isRunningSingleFile =
+    typeof document !== 'undefined' &&
+    (document.documentElement.getAttribute('data-singlefile') === 'true' ||
+      window.location.protocol === 'file:');
+
+  if (isRunningSingleFile) {
+    const clone = document.documentElement.cloneNode(true) as HTMLElement;
+    const rootEl = clone.querySelector('#root');
+    if (rootEl) rootEl.innerHTML = '';
+    const stateEl = clone.querySelector('#embedded-app-state');
+    if (stateEl) stateEl.textContent = safeSerialized;
+    return '<!doctype html>\n' + clone.outerHTML;
+  }
+
+  let templateHtml = '';
+  try {
+    const res = await fetch('/1000-Day-Habit-Tracker-Single.html', { cache: 'no-store' });
+    if (res.ok) {
+      const text = await res.text();
+      // Guard against SPA fallback returning index.html with 200 OK
+      if (text.includes('data-singlefile="true"') && text.includes('id="embedded-app-state"')) {
+        templateHtml = text;
+      }
+    }
+  } catch {}
+
+  if (templateHtml) {
+    return templateHtml.replace(
+      /<script id="embedded-app-state" type="application\/json">[\s\S]*?<\/script>/,
+      () => `<script id="embedded-app-state" type="application/json">${safeSerialized}</script>`
+    );
+  }
+
+  // Fallback for multi-file deployments (e.g. Netlify without prebuilt single file)
+  const dynamicallyInlined = await inlineLiveAssetsIntoSingleHtml(safeSerialized);
+  if (dynamicallyInlined) {
+    return dynamicallyInlined;
+  }
+
+  const clone = document.documentElement.cloneNode(true) as HTMLElement;
+  const stateEl = clone.querySelector('#embedded-app-state');
+  if (stateEl) stateEl.textContent = safeSerialized;
+  return '<!doctype html>\n' + clone.outerHTML;
+}
+
 export async function downloadStandaloneHtmlSnapshot(
   state: HabitState,
   customFilename = '1000-Day-Habit-Tracker-Desktop.html'
 ): Promise<void> {
-  persistStateEverywhere(state);
-  let templateHtml = '';
-  try {
-    const res = await fetch('/assets/aistudio/Paste_November_03__2026_-_11_17PM_a86ebd00');
-    if (res.ok) {
-      templateHtml = await res.text();
-    }
-  } catch {}
-
-  const serialized = JSON.stringify(state);
-  let finalHtml = '';
-
-  if (templateHtml && templateHtml.includes('id="embedded-app-state"')) {
-    finalHtml = templateHtml.replace(
-      /<script id="embedded-app-state" type="application\/json">[\s\S]*?<\/script>/,
-      `<script id="embedded-app-state" type="application/json">${serialized}</script>`
-    );
-  } else {
-    const doctype = '<!DOCTYPE html>\n';
-    finalHtml = doctype + document.documentElement.outerHTML;
-  }
-
+  const finalHtml = await buildStandaloneSingleFileHtml(state);
   const blob = new Blob([finalHtml], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -171,6 +274,18 @@ export async function downloadStandaloneHtmlSnapshot(
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+export async function copyStandaloneSingleFileHtml(state: HabitState): Promise<boolean> {
+  try {
+    const finalHtml = await buildStandaloneSingleFileHtml(state);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(finalHtml);
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 
 export function downloadDesktopWindowLauncher(state: HabitState, platform: 'windows' | 'mac'): void {
   persistStateEverywhere(state);

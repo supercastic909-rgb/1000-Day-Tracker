@@ -716,6 +716,7 @@ export const DesktopAppModal: React.FC<{
   isDesktopFrameMode: boolean;
   onToggleDesktopFrameMode: () => void;
   onDownloadStandaloneApp: () => void;
+  onCopySingleCode: () => Promise<boolean>;
   onDownloadLauncher: (platform: 'windows' | 'mac') => void;
   isPWAInstallable: boolean;
   isPWAInstalled: boolean;
@@ -727,6 +728,7 @@ export const DesktopAppModal: React.FC<{
   isDesktopFrameMode,
   onToggleDesktopFrameMode,
   onDownloadStandaloneApp,
+  onCopySingleCode,
   onDownloadLauncher,
   isPWAInstallable,
   isPWAInstalled,
@@ -807,27 +809,45 @@ export const DesktopAppModal: React.FC<{
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="text-xs font-mono font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                  1. Recommended · Portable Desktop File
+                  1. Recommended · One Single File (No Separate Files)
                 </div>
                 <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
-                  Download Standalone Desktop App (.html)
+                  Download Full Single-File App (.html)
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                  Downloads <code className="font-mono text-[11px]">1000-Day-Habit-Tracker-Desktop.html</code> with your habits, streaks, notes, and 2:00 AM rollover baked in. Double-click it on your Desktop anytime—works 100% offline!
+                  Everything (UI, styles, scripts, sounds, 2:00 AM rollover, fresh date reset, and your saved progress) is bundled inside one single <code className="font-mono text-[11px]">.html</code> file. Just double-click it to run offline!
                 </p>
               </div>
-              <button
-                id="modal-download-portable-btn"
-                type="button"
-                onClick={() => {
-                  onDownloadStandaloneApp();
-                  notify('Downloaded 1000-Day-Habit-Tracker-Desktop.html! Double-click it to open.');
-                }}
-                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 transition shrink-0"
-              >
-                <Download className="w-4 h-4 stroke-[2.5]" />
-                <span>Download App (.html)</span>
-              </button>
+              <div className="flex flex-col gap-2 shrink-0">
+                <button
+                  id="modal-download-portable-btn"
+                  type="button"
+                  onClick={() => {
+                    onDownloadStandaloneApp();
+                    notify('Downloaded 1000-Day-Habit-Tracker-Desktop.html! Double-click it to open.');
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 transition whitespace-nowrap"
+                >
+                  <Download className="w-4 h-4 stroke-[2.5]" />
+                  <span>Download Single (.html)</span>
+                </button>
+                <button
+                  id="modal-copy-single-code-btn"
+                  type="button"
+                  onClick={async () => {
+                    const ok = await onCopySingleCode();
+                    notify(
+                      ok
+                        ? 'Copied full single-file HTML code! Paste into habit-tracker.html and open.'
+                        : 'Clipboard blocked—use Download Single (.html) instead.'
+                    );
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy Single Code</span>
+                </button>
+              </div>
             </div>
           </div>
 
